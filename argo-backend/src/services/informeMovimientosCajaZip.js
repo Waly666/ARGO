@@ -273,7 +273,7 @@ function htmlInforme({ titulo, filtros, filas, empresa, atPageCss, columnaSoport
   const nombre = empresa?.nombreEmpresa || 'ARGO';
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"/>
 <style>
-  ${atPageCss || '@page { size: letter landscape; margin: 10mm; }'}
+  ${atPageCss || '@page { size: 356mm 216mm; margin: 10mm; }'}
   * { box-sizing: border-box; }
   html, body { margin: 0; color: #1a1a1a; font: 8pt/1.2 Arial, sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   h1 { margin: 0 0 2px; font-size: 12pt; color: #1e3a5f; }
@@ -352,7 +352,7 @@ function nombreSoporte(numRecibo, filePath, usados) {
 async function enviarPaquete(res, opts) {
   const atPageCss = await atPageCssPara(
     opts.atPageKey,
-    opts.analisisIngresos ? { sizeOverride: '279.4mm 215.9mm' } : {},
+    opts.analisisIngresos ? { sizeOverride: '356mm 216mm' } : {},
   );
   let empresa = null;
   try {
@@ -377,7 +377,7 @@ async function enviarPaquete(res, opts) {
       browser,
       html,
       opts.analisisIngresos
-        ? { format: 'Letter', landscape: true, preferCSSPageSize: false }
+        ? { width: '356mm', height: '216mm', preferCSSPageSize: false }
         : undefined,
     );
   } finally {

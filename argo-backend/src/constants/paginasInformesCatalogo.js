@@ -104,10 +104,10 @@ const GRUPOS = [
       {
         key: 'informe_ingresos_caja',
         label: 'Informe de ingresos',
-        size: 'letter',
+        size: 'legal',
         orientation: 'landscape',
         defaultMargins: { top: 10, right: 10, bottom: 10, left: 10 },
-        hint: 'Listado PDF de todos los ingresos. Tamaño inicial carta horizontal; aquí se cambia tamaño y orientación.',
+        hint: 'Listado PDF de todos los ingresos. Oficio horizontal, también el PDF del ZIP.',
       },
       {
         key: 'informe_egresos_caja',
@@ -120,10 +120,10 @@ const GRUPOS = [
       {
         key: 'informe_certificados',
         label: 'Informe de certificados',
-        size: 'letter',
+        size: 'legal',
         orientation: 'landscape',
         defaultMargins: { top: 10, right: 10, bottom: 10, left: 10 },
-        hint: 'Listado PDF de certificados con el número de ingreso. Tamaño inicial carta horizontal.',
+        hint: 'Listado PDF de certificados con el número de ingreso. Oficio horizontal.',
       },
       {
         key: 'informe_academico',

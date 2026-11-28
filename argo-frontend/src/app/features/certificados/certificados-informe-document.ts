@@ -10,7 +10,7 @@ import {
   informeGoogleFontsLinkHtml,
 } from '../../core/utils/informe-encabezado-empresa.util';
 
-const DEFAULT_AT_PAGE = '@page { size: letter landscape; margin: 10mm; }';
+const DEFAULT_AT_PAGE = '@page { size: 356mm 216mm; margin: 10mm; }';
 
 export type CertificadoInformeFila = {
   codigo: string;
