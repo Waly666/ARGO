@@ -30,6 +30,8 @@ export type MovimientoInformeFila = {
   placa?: string;
   /** Pago distinto de efectivo sin imagen de soporte. */
   sinSoporte?: boolean;
+  /** Hay imagen de soporte adjunta, incluido el efectivo. */
+  conSoporte?: boolean;
   /** Cuenta que recibe el pago. En efectivo, caja. */
   cuenta?: string;
   /** Servicios del comprobante. Un recibo con varios ítems aporta una línea por servicio. */
@@ -67,8 +69,7 @@ function medioPago(forma: string): string {
 }
 
 function etiquetaSoporte(f: MovimientoInformeFila): string {
-  if (esFormaPagoEfectivo(f.formaPago)) return 'No aplica';
-  return f.sinSoporte ? 'Sin soporte' : 'Con soporte';
+  return f.conSoporte ? 'Sí' : 'No';
 }
 
 function cuentaPago(f: MovimientoInformeFila): string {
@@ -329,11 +330,23 @@ function css(atPageCss: string): string {
   table.tbl th { background: #1a365d; color: #fff; font-weight: 700; text-align: left; font-size: 6.5pt; }
   table.tbl td.concepto, table.tbl th.concepto { width: 22%; font-size: 6.5pt; }
   table.tbl td.usuario, table.tbl th.usuario { width: 8%; }
-  table.tbl.tbl-auditoria { table-layout: auto; font-size: 8pt; }
+  table.tbl.tbl-auditoria { table-layout: fixed; font-size: 6.5pt; }
   table.tbl.tbl-auditoria th, table.tbl.tbl-auditoria td {
-    white-space: normal; overflow: visible; text-overflow: clip;
-    overflow-wrap: anywhere; vertical-align: top;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
   }
+  table.tbl.tbl-auditoria th.recibo, table.tbl.tbl-auditoria td.recibo { width: 7%; }
+  table.tbl.tbl-auditoria th.usuario, table.tbl.tbl-auditoria td.usuario { width: 7%; }
+  table.tbl.tbl-auditoria th.concepto, table.tbl.tbl-auditoria td.concepto { width: 12%; font-size: 6pt; }
+  table.tbl.tbl-auditoria th.pago, table.tbl.tbl-auditoria td.pago,
+  table.tbl.tbl-auditoria th.cuenta, table.tbl.tbl-auditoria td.cuenta,
+  table.tbl.tbl-auditoria th.num, table.tbl.tbl-auditoria td.num,
+  table.tbl.tbl-auditoria th.soporte, table.tbl.tbl-auditoria td.soporte {
+    overflow: visible; text-overflow: clip; white-space: nowrap;
+  }
+  table.tbl.tbl-auditoria th.pago, table.tbl.tbl-auditoria td.pago { width: 11%; }
+  table.tbl.tbl-auditoria th.cuenta, table.tbl.tbl-auditoria td.cuenta { width: 16%; }
+  table.tbl.tbl-auditoria th.num, table.tbl.tbl-auditoria td.num { width: 9%; }
+  table.tbl.tbl-auditoria th.soporte, table.tbl.tbl-auditoria td.soporte { width: 5%; text-align: center; font-weight: 700; }
   table.tbl td.num, table.tbl th.num { text-align: right; white-space: nowrap; }
   table.tbl tbody tr:nth-child(even) td { background: #f8fafc; }
   table.tbl tbody tr.sin-soporte td {
@@ -485,8 +498,12 @@ export function buildInformeMovimientosCajaHtml(opts: {
   const th = cols
     .map((c, i) => {
       const clases = [
+        c === 'Recibo' ? 'recibo' : '',
         c === 'Concepto' ? 'concepto' : '',
         c === 'Elaboró' ? 'usuario' : '',
+        c === 'Pago' ? 'pago' : '',
+        c === 'Cuenta' ? 'cuenta' : '',
+        c === 'Soporte' ? 'soporte' : '',
         i === cols.length - 1 ? 'num' : '',
       ].filter(Boolean).join(' ');
       return `<th class="${clases}">${esc(c)}</th>`;
@@ -508,17 +525,24 @@ export function buildInformeMovimientosCajaHtml(opts: {
         ...(opts.analisisIngresos ? [cuentaPago(f)] : []),
       ];
       const soporteTd = opts.columnaSoporte
-        ? `<td class="soporte">${f.sinSoporte ? 'Falta soporte' : '—'}</td>`
+        ? `<td class="soporte">${f.conSoporte ? 'Sí' : 'No'}</td>`
         : '';
       const tds = celdas
         .map((c, i) => {
           const texto = esc(c || '—');
-          const badge = i === 1 && f.sinSoporte ? '<span class="badge-sin-soporte">Sin soporte</span>' : '';
-          const esConcepto = i === 6 + (opts.analisisIngresos ? 1 : 0);
-          const esUsuario = opts.analisisIngresos && i === 2;
-          const titulo = esConcepto || esUsuario ? ` title="${esc(c || '')}"` : '';
-          const clase = esConcepto ? ' class="concepto"' : esUsuario ? ' class="usuario"' : '';
-          return `<td${clase}${titulo}>${texto}${badge}</td>`;
+          const extra = opts.analisisIngresos ? 1 : 0;
+          const pagoIdx = 7 + extra + (opts.incluirPlaca ? 1 : 0);
+          const clases = [
+            i === 1 ? 'recibo' : '',
+            opts.analisisIngresos && i === 2 ? 'usuario' : '',
+            i === 6 + extra ? 'concepto' : '',
+            i === pagoIdx ? 'pago' : '',
+            opts.analisisIngresos && i === pagoIdx + 1 ? 'cuenta' : '',
+          ].filter(Boolean).join(' ');
+          const titulo = clases.includes('concepto') || clases.includes('usuario') || clases.includes('recibo')
+            ? ` title="${esc(c || '')}"`
+            : '';
+          return `<td${clases ? ` class="${clases}"` : ''}${titulo}>${texto}</td>`;
         })
         .join('');
       const clases = [f.anulado ? 'anulado' : '', f.sinSoporte ? 'sin-soporte' : ''].filter(Boolean).join(' ');

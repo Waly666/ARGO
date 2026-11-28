@@ -487,6 +487,7 @@ export class CajaIngresosTodosComponent implements OnInit {
         valor: Number(i.valor || 0),
         anulado: this.esAnulado(i),
         sinSoporte: this.faltaSoporte(i),
+        conSoporte: tieneSoporteAdjunto(i),
       })),
       empresa,
       atPageCss,

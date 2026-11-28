@@ -6,6 +6,11 @@ const { atPageCssPara } = require('./configPaginasInformes');
 const { obtenerConfigRecibo } = require('./configRecibo');
 const { launchBrowser, htmlToPdfBuffer } = require('./htmlToPdf');
 const { libro } = require('./informeMovimientosCajaExcel');
+const {
+  htmlEncabezadoEmpresa,
+  informeDocumentoBaseCss,
+  informeGoogleFontsLinkHtml,
+} = require('./informeEncabezadoEmpresa');
 const { canonicoMetodoPago } = require('../utils/metodoPagoCanonico');
 const { esFormaPagoEfectivo } = require('../utils/referenciaPago');
 
@@ -39,8 +44,7 @@ function medioPago(forma) {
 }
 
 function etiquetaSoporte(f) {
-  if (esFormaPagoEfectivo(f.formaPago)) return 'No aplica';
-  return f.sinSoporte ? 'Sin soporte' : 'Con soporte';
+  return f.conSoporte ? 'Sí' : 'No';
 }
 
 function cuentaPago(f) {
@@ -241,7 +245,15 @@ function htmlInforme({ titulo, filtros, filas, empresa, atPageCss, columnaSoport
     'Valor',
   ];
   const th = cols.map((c) => {
-    const clases = [c === 'Valor' ? 'num' : '', c === 'Concepto' ? 'concepto' : '', c === 'Elaboró' ? 'usuario' : ''].filter(Boolean).join(' ');
+    const clases = [
+      c === 'Valor' ? 'num' : '',
+      c === 'Recibo' ? 'recibo' : '',
+      c === 'Concepto' ? 'concepto' : '',
+      c === 'Elaboró' ? 'usuario' : '',
+      c === 'Pago' ? 'pago' : '',
+      c === 'Cuenta' ? 'cuenta' : '',
+      c === 'Soporte' ? 'soporte' : '',
+    ].filter(Boolean).join(' ');
     return `<th${clases ? ` class="${clases}"` : ''}>${esc(c)}</th>`;
   }).join('');
   const body = filas.map((f) => {
@@ -255,21 +267,105 @@ function htmlInforme({ titulo, filtros, filas, empresa, atPageCss, columnaSoport
       ...(analisisIngresos ? [cuentaPago(f)] : []),
     ];
     const tds = celdas.map((c, i) => {
-      const esConcepto = i === 6 + (analisisIngresos ? 1 : 0);
-      const esUsuario = analisisIngresos && i === 2;
-      const clase = esConcepto ? ' class="concepto"' : esUsuario ? ' class="usuario"' : '';
-      const titulo = esConcepto || esUsuario ? ` title="${esc(c || '')}"` : '';
-      const badge = analisisIngresos && i === 1 && f.sinSoporte ? '<span class="badge-sin-soporte">Sin soporte</span>' : '';
-      return `<td${clase}${titulo}>${esc(c || '—')}${badge}</td>`;
+      const extra = analisisIngresos ? 1 : 0;
+      const pagoIdx = 7 + extra + (incluirPlaca ? 1 : 0);
+      const clases = [
+        i === 1 ? 'recibo' : '',
+        analisisIngresos && i === 2 ? 'usuario' : '',
+        i === 6 + extra ? 'concepto' : '',
+        i === pagoIdx ? 'pago' : '',
+        analisisIngresos && i === pagoIdx + 1 ? 'cuenta' : '',
+      ].filter(Boolean).join(' ');
+      const titulo = /concepto|usuario|recibo/.test(clases) ? ` title="${esc(c || '')}"` : '';
+      return `<td${clases ? ` class="${clases}"` : ''}${titulo}>${esc(c || '—')}</td>`;
     }).join('');
-    const soporte = columnaSoporte ? `<td class="soporte">${f.sinSoporte ? 'Falta soporte' : '—'}</td>` : '';
+    const soporte = columnaSoporte ? `<td class="soporte">${f.conSoporte ? 'Sí' : 'No'}</td>` : '';
     const cls = [f.anulado ? 'anulado' : '', f.sinSoporte ? 'sin-soporte' : ''].filter(Boolean).join(' ');
     const marca = f.anulado ? ' (anulado)' : '';
     return `<tr class="${cls}">${tds}${soporte}<td class="num">${esc(dinero(f.valor))}${esc(marca)}</td></tr>`;
   }).join('');
   const alerta = sinSoporte
-    ? `<div class="alerta"><strong>Alerta: ${sinSoporte} ingreso${sinSoporte === 1 ? '' : 's'} sin soporte adjunto</strong></div>`
+    ? `<div class="alerta-soporte"><strong>Alerta: ${sinSoporte} ingreso${sinSoporte === 1 ? '' : 's'} sin soporte adjunto</strong><p style="margin:0">Están resaltados en la tabla. El efectivo no exige soporte; estas filas son pagos distintos de efectivo sin imagen de comprobante.</p></div>`
     : '';
+  const pagina = atPageCss || '@page { size: 356mm 216mm; margin: 10mm; }';
+  if (analisisIngresos) {
+    const meta = [
+      periodo ? `<tr><td>Periodo</td><td>${esc(periodo)}</td></tr>` : '',
+      `<tr><td>Documento</td><td>${esc(docFiltro)}</td></tr>`,
+      `<tr><td>Tipo</td><td>${esc(filtros.tipo || 'Todos')}</td></tr>`,
+      `<tr><td>Concepto</td><td>${esc(filtros.concepto || 'Todos')}</td></tr>`,
+      `<tr><td>Generado</td><td>${esc(new Date().toLocaleString('es-CO'))}</td></tr>`,
+    ].join('');
+    return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"/>
+${informeGoogleFontsLinkHtml()}
+<title>${esc(titulo)}</title>
+<style>
+  ${pagina}
+  * { box-sizing: border-box; }
+  html, body { margin: 0; color: #1a1a1a; font-size: 8pt; line-height: 1.2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  ${informeDocumentoBaseCss()}
+  .doc-titulo-block { text-align: center; margin: 12px 0 14px; border-top: 1px solid #ccc; border-bottom: 1px solid #ccc; padding: 10px 0; background: #f8f9fb; }
+  .doc-titulo-block h2 { margin: 0; font-size: 12pt; text-transform: uppercase; letter-spacing: 1px; color: #1e3a5f; font-weight: 700; }
+  .doc-titulo-block p { margin: 4px 0 0; font-size: 9pt; color: #444; }
+  .doc-meta { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 9pt; }
+  .doc-meta td { padding: 2px 0; vertical-align: top; }
+  .doc-meta td:first-child { width: 130px; font-weight: 600; color: #555; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .stat { border: 1px solid #94a3b8; background: #edf2f7; padding: 8px; text-align: center; }
+  .stat span { display: block; font-size: 8pt; text-transform: uppercase; color: #1e3a5f; }
+  .stat strong { font-size: 12pt; color: #1a1a1a; }
+  .stat.alerta { background: #fff5f5; border-color: #c53030; }
+  .stat.alerta span, .stat.alerta strong { color: #9b2c2c; }
+  .sec { margin: 14px 0 6px; font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #1e3a5f; border-bottom: 1px solid #bbb; padding-bottom: 3px; }
+  table.tbl { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 6.5pt; table-layout: fixed; }
+  table.tbl th, table.tbl td { border: 1px solid #999; padding: 1px 3px; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.tbl th { background: #1a365d; color: #fff; font-weight: 700; text-align: left; font-size: 6pt; }
+  table.tbl th.recibo, table.tbl td.recibo,
+  table.tbl th.usuario, table.tbl td.usuario { width: 7%; }
+  table.tbl th.concepto, table.tbl td.concepto { width: 12%; }
+  table.tbl th.pago, table.tbl td.pago,
+  table.tbl th.cuenta, table.tbl td.cuenta,
+  table.tbl th.num, table.tbl td.num,
+  table.tbl th.soporte, table.tbl td.soporte { overflow: visible; text-overflow: clip; }
+  table.tbl th.pago, table.tbl td.pago { width: 11%; }
+  table.tbl th.cuenta, table.tbl td.cuenta { width: 16%; }
+  table.tbl th.num, table.tbl td.num { width: 9%; }
+  table.tbl th.soporte, table.tbl td.soporte { width: 5%; text-align: center; font-weight: 700; }
+  table.tbl td.num, table.tbl th.num { text-align: right; white-space: nowrap; }
+  table.tbl tr.sin-soporte td { background: #fecaca; color: #7f1d1d; font-weight: 700; }
+  table.tbl tr.sin-soporte td.soporte { background: #dc2626; color: #fff; }
+  table.tbl tr.anulado td { color: #9f1239; text-decoration: line-through; }
+  table.tbl tr.total td { background: #1a365d; color: #fff; font-weight: 700; text-decoration: none; }
+  .alerta-soporte { border: 1px solid #c53030; background: #fff5f5; padding: 8px 10px; margin: 0 0 12px; font-size: 9pt; }
+  .alerta-soporte strong { color: #9b2c2c; display: block; margin-bottom: 4px; }
+  ${cssAnalisis()}
+  .firmas { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; margin-top: 22px; font-size: 8pt; text-align: center; page-break-inside: avoid; }
+  .firmas .linea { border-top: 1px solid #333; margin-top: 72px; padding-top: 8px; }
+  .doc-footer { margin-top: 18px; padding-top: 10px; border-top: 1px solid #ccc; font-size: 8pt; color: #666; text-align: center; }
+</style></head><body>
+  <div class="doc">
+    ${htmlEncabezadoEmpresa(empresa, esc)}
+    <div class="doc-titulo-block"><h2>${esc(titulo)}</h2><p>Informe de caja</p></div>
+    <table class="doc-meta">${meta}</table>
+    <div class="stats">
+      <div class="stat"><span>Movimientos</span><strong>${esc(filas.length)}</strong></div>
+      <div class="stat"><span>Anulados</span><strong>${esc(filas.length - vigentes.length)}</strong></div>
+      <div class="stat"><span>Total vigente</span><strong>${esc(dinero(total))}</strong></div>
+      ${sinSoporte ? `<div class="stat alerta"><span>Sin soporte</span><strong>${esc(sinSoporte)}</strong></div>` : ''}
+    </div>
+    ${htmlResumenPagos(filas)}
+    ${htmlVentas(filas)}
+    ${alerta}
+    <div class="sec">${esc(titulo)} (${filas.length})</div>
+    <table class="tbl tbl-auditoria"><thead><tr>${th}</tr></thead><tbody>
+      ${body || `<tr><td colspan="${cols.length}">Sin movimientos</td></tr>`}
+      <tr class="total"><td colspan="${cols.length - 1}">Total (sin anulados)</td><td class="num">${esc(dinero(total))}</td></tr>
+    </tbody></table>
+    <div class="firmas"><div><div class="linea">Elaborado por</div></div><div><div class="linea">Revisado / Aprobado</div></div></div>
+    <footer class="doc-footer"><p>${esc(empresa?.mensajePie || 'Documento generado por ARGO')}</p></footer>
+  </div>
+</body></html>`;
+  }
   const nombre = empresa?.nombreEmpresa || 'ARGO';
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"/>
 <style>

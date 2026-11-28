@@ -1020,6 +1020,7 @@ exports.exportarZip = async (req, res, next) => {
           valor: num(i.valor),
           anulado: !!i.anulado,
           sinSoporte: ingresoFaltaSoporte(i),
+          conSoporte: !!String(i.urlSoporte || '').trim(),
         };
       }),
       soportes: items
