@@ -107,7 +107,7 @@ function recalcularCamposDerivados(doc, cfg) {
 }
 
 /**
- * Anula la matrícula virtual: borra progreso, marca matrícula anulada y limpia liquidación sin abono.
+ * Elimina matrícula virtual sin abonos (liquidación, progreso, avisos). Con abonos no hace nada.
  */
 async function anularMatriculaVirtualAdmin({ numDoc, idPrograma, usuario, motivo, enviarCorreo = false }) {
   const mat = await buscarMatriculaVirtualActiva(numDoc, idPrograma);
@@ -123,16 +123,26 @@ async function anularMatriculaVirtualAdmin({ numDoc, idPrograma, usuario, motivo
     matricula: mat,
     enviarCorreo,
     motivo: motivoFinal,
+    modo: 'admin',
   });
-  if (!r.ok) throw errHttp(404, 'No se pudo anular la matrícula virtual');
+  if (!r.ok) {
+    if (r.motivo === 'con_abono') {
+      throw errHttp(
+        409,
+        'No se puede eliminar: el alumno tiene abonos registrados en la liquidación de este curso.',
+      );
+    }
+    throw errHttp(404, 'No se pudo anular la matrícula virtual');
+  }
 
   return {
     ok: true,
     numDoc,
     idPrograma: String(idPrograma),
     nombrePrograma: prog?.nombreProg || String(idPrograma),
-    idMatricula: String(mat._id),
-    message: 'Matrícula virtual anulada. El alumno ya no verá este curso en el portal.',
+    idMatricula: r.matriculaEliminada ? String(mat._id) : null,
+    message:
+      'Matrícula virtual eliminada. El alumno ya no verá este curso en el portal ni figurará liquidación pendiente sin abono.',
   };
 }
 

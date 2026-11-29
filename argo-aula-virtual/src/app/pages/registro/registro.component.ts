@@ -272,8 +272,13 @@ export class RegistroComponent implements OnInit {
         this.alumnoEnArgo.set(res.existeEnArgo);
         this.tieneCuentaPortal.set(res.tieneCuentaPortal);
         if (res.tieneCuentaPortal) {
+          const mail = res.emailPortal ? ` (${res.emailPortal})` : '';
+          const sinFicha =
+            !res.existeEnArgo
+              ? ' No hay ficha de alumno en el ERP (cuenta antigua o incompleta): un administrador puede eliminarla en Aula virtual → Usuarios del portal.'
+              : '';
           this.error.set(
-            `Este documento ya tiene cuenta en el portal${res.emailPortal ? ` (${res.emailPortal})` : ''}. Use «Acceder».`,
+            `Este documento ya tiene cuenta en el portal${mail}. Use «Acceder» con ese correo.${sinFicha}`,
           );
           return;
         }

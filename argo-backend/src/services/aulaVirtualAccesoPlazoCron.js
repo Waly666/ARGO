@@ -2,17 +2,19 @@ const cron = require('node-cron');
 const {
   procesarExpiracionesAcceso,
   procesarAvisosAccesoAlumno,
+  procesarRepasoLimpiezaAccesoPlazo,
 } = require('./aulaVirtualAccesoPlazo');
 
 async function ejecutarCronAccesoPlazo() {
   try {
-    const [exp, av] = await Promise.all([
+    const [exp, av, rep] = await Promise.all([
       procesarExpiracionesAcceso(),
       procesarAvisosAccesoAlumno(),
+      procesarRepasoLimpiezaAccesoPlazo(),
     ]);
-    if (exp.expirados > 0 || av.avisos > 0) {
+    if (exp.expirados > 0 || av.avisos > 0 || rep.limpiados > 0) {
       console.log(
-        `[CRON aula-acceso-plazo] ${new Date().toISOString()} — expirados=${exp.expirados}, avisos=${av.avisos}`,
+        `[CRON aula-acceso-plazo] ${new Date().toISOString()} — expirados=${exp.expirados}, avisos=${av.avisos}, repaso=${rep.limpiados}`,
       );
     }
   } catch (err) {
