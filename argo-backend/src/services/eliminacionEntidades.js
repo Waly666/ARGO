@@ -3,7 +3,13 @@ const Ingreso = require('../models/Ingreso');
 const Egreso = require('../models/Egreso');
 const Liquidacion = require('../models/Liquidacion');
 const Certificado = require('../models/Certificado');
+const Matricula = require('../models/Matricula');
+const ProgresoVirtualCurso = require('../models/ProgresoVirtualCurso');
+const AsisClasJorCap = require('../models/AsisClasJorCap');
+const InscripcionClase = require('../models/InscripcionClase');
 const Vehiculo = require('../models/Vehiculo');
+const { TARIFA_VIRTUAL } = require('../constants/tarifa');
+const { numDocQuery, numDocQueryNativo, parseNumDoc } = require('../utils/numDoc');
 const { models: cat } = require('../models/catalogos');
 const { num, toDec } = require('../utils/coerceTypes');
 const { esComprobanteAnulado } = require('../utils/comprobanteEstado');
@@ -49,9 +55,137 @@ async function buscarAlumnoId(idEntidad) {
   return null;
 }
 
+function filtroNumDocHistorial(numDoc) {
+  return numDocQueryNativo(numDoc) || numDocQuery(numDoc);
+}
+
+function matriculaEstaActiva(estado) {
+  return /^activo?a?$/i.test(String(estado || ''));
+}
+
+function matriculaConPago(mat) {
+  const p = String(mat?.pagada || '').trim().toLowerCase();
+  return !!p && !/^no\s*pago$/i.test(p);
+}
+
+async function contarIngresosVigentesAlumno(numDoc, idLiquidaciones = []) {
+  const vigentes = new Set();
+  const q = filtroNumDocHistorial(numDoc);
+  if (q) {
+    const porAlumno = await Ingreso.find(q).select('_id estado anulado').lean();
+    for (const i of porAlumno) {
+      if (!esComprobanteAnulado(i)) vigentes.add(String(i._id));
+    }
+  }
+  if (idLiquidaciones.length) {
+    const porLiq = await Ingreso.find({
+      $or: [
+        { idLiquidacion: { $in: idLiquidaciones } },
+        { 'detalle.idLiquidacion': { $in: idLiquidaciones } },
+      ],
+    })
+      .select('_id estado anulado')
+      .lean();
+    for (const i of porLiq) {
+      if (!esComprobanteAnulado(i)) vigentes.add(String(i._id));
+    }
+  }
+  return vigentes.size;
+}
+
+/**
+ * Impide borrar la ficha si quedan datos enlazados por numDoc (integridad financiera / académica).
+ */
+async function evaluarBloqueoEliminacionAlumno(numDocRaw) {
+  const numDoc = parseNumDoc(numDocRaw);
+  if (numDoc == null) return fail(400, 'Documento del alumno inválido');
+
+  const filtro = filtroNumDocHistorial(numDoc);
+  if (!filtro) return fail(400, 'Documento del alumno inválido');
+
+  const liqs = await Liquidacion.find(filtro).select('_id abonado').lean();
+  const idLiquidaciones = liqs.map((l) => l._id);
+
+  const [
+    nCert,
+    mats,
+    nProgresoVirtual,
+    nAsisJornada,
+    nInscripcionClase,
+    nIngresos,
+  ] = await Promise.all([
+    Certificado.countDocuments({ ...filtro, estado: { $ne: 'anulado' } }),
+    Matricula.find(filtro).select('estado tarifa pagada').lean(),
+    ProgresoVirtualCurso.countDocuments(filtro),
+    AsisClasJorCap.countDocuments({ numDocAlumno: numDoc }),
+    InscripcionClase.countDocuments(filtro),
+    contarIngresosVigentesAlumno(numDoc, idLiquidaciones),
+  ]);
+
+  const bloqueos = [];
+
+  if (liqs.length > 0) {
+    const conAbono = liqs.filter((l) => num(l.abonado) > 0.0001).length;
+    bloqueos.push(
+      conAbono
+        ? `${liqs.length} liquidación(es) (${conAbono} con abonos)`
+        : `${liqs.length} liquidación(es) en servicios`,
+    );
+  }
+
+  if (nIngresos > 0) {
+    bloqueos.push(`${nIngresos} ingreso(s) / recibo(s) en caja`);
+  }
+
+  if (nCert > 0) {
+    bloqueos.push(`${nCert} certificado(s) vigente(s)`);
+  }
+
+  if (mats.length > 0) {
+    const activas = mats.filter((m) => matriculaEstaActiva(m.estado));
+    const virtualesActivas = activas.filter((m) => Number(m.tarifa) === TARIFA_VIRTUAL);
+    const conPago = mats.filter((m) => matriculaConPago(m));
+    if (virtualesActivas.length) {
+      bloqueos.push(`${virtualesActivas.length} matrícula(s) de aula virtual activa(s)`);
+    } else if (activas.length) {
+      bloqueos.push(`${activas.length} matrícula(s) activa(s)`);
+    } else if (conPago.length) {
+      bloqueos.push(`${conPago.length} matrícula(s) con pagos registrados`);
+    } else {
+      bloqueos.push(`${mats.length} matrícula(s) en historial`);
+    }
+  }
+
+  if (nProgresoVirtual > 0) {
+    bloqueos.push(`progreso en ${nProgresoVirtual} curso(s) virtual(es)`);
+  }
+
+  if (nAsisJornada > 0) {
+    bloqueos.push(`${nAsisJornada} asistencia(s) en jornadas de capacitación`);
+  }
+
+  if (nInscripcionClase > 0) {
+    bloqueos.push(`${nInscripcionClase} inscripción(es) a clases`);
+  }
+
+  if (!bloqueos.length) return null;
+
+  return fail(
+    409,
+    `No se puede eliminar el alumno: ${bloqueos.join('; ')}. ` +
+      'Si borra la ficha y vuelve a registrarlo con el mismo documento, los movimientos antiguos ' +
+      'seguirían ligados al número de cédula. Use corrección en el mismo expediente o anulaciones en lugar de borrar.',
+    'ALUMNO_CON_MOVIMIENTOS',
+  );
+}
+
 async function eliminarAlumno(idEntidad) {
   const prev = await buscarAlumnoId(idEntidad);
   if (!prev) return fail(404, 'Alumno no encontrado');
+
+  const bloqueo = await evaluarBloqueoEliminacionAlumno(prev.numDoc);
+  if (bloqueo) return bloqueo;
+
   await DatosAlumno.findByIdAndDelete(prev._id);
   return ok({ message: 'Alumno eliminado' });
 }
@@ -283,6 +417,7 @@ async function ejecutarEliminacionModulo(req, modulo, idEntidad, supervisor = nu
 
 module.exports = {
   ejecutarEliminacionModulo,
+  evaluarBloqueoEliminacionAlumno,
   eliminarAlumno,
   eliminarPrograma,
   eliminarServicio,
