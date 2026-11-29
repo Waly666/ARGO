@@ -28,6 +28,7 @@ router.get('/:id/documentos-requeridos', acc.ver, ctrl.documentosRequeridos);
 router.get('/:id/indicadores-hoy', acc.ver, ctrl.indicadoresHoy);
 router.get('/:id/documentos-validacion', acc.ver, ctrl.validarDocumentos);
 router.get('/:id/portal', acc.ver, ctrl.estadoPortal);
+router.get('/:id/puede-eliminar', acc.eliminar, ctrl.puedeEliminar);
 router.put('/:id/documentos/:idDoc', acc.editar, upload.alumnos.single('archivo'), ctrl.subirDocumento);
 router.get('/:id', acc.ver, ctrl.porId);
 router.post('/', acc.crear, files, ctrl.crear);

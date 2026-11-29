@@ -1277,6 +1277,26 @@ exports.actualizar = async (req, res, next) => {
   }
 };
 
+exports.puedeEliminar = async (req, res, next) => {
+  try {
+    const prev = await buscarAlumnoPorIdParam(req.params.id);
+    if (!prev) return res.status(404).json({ message: 'Alumno no encontrado' });
+    await assertAlumnoAccesibleGestor(req, prev);
+    const { evaluarBloqueoEliminacionAlumno } = require('../services/eliminacionEntidades');
+    const bloqueo = await evaluarBloqueoEliminacionAlumno(prev.numDoc);
+    if (bloqueo) {
+      return res.json({
+        puedeEliminar: false,
+        message: bloqueo.message,
+        code: bloqueo.code,
+      });
+    }
+    res.json({ puedeEliminar: true });
+  } catch (e) {
+    next(e);
+  }
+};
+
 exports.eliminar = async (req, res, next) => {
   try {
     const prev = await buscarAlumnoPorIdParam(req.params.id);

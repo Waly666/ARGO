@@ -3,7 +3,7 @@ import { ArgoDateInputComponent } from '../../shared/argo-date-input/argo-date-i
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Subject, debounceTime, forkJoin, map, switchMap } from 'rxjs';
+import { Subject, debounceTime, firstValueFrom, forkJoin, map, switchMap } from 'rxjs';
 
 import { AlumnoListItem, AlumnoService } from '../../core/services/alumno.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -830,6 +830,20 @@ export class AlumnosListaComponent implements OnInit {
     const resumen = `${nombre} (${doc})`;
     this.eliminandoId.set(id);
     try {
+      const previo = await firstValueFrom(this.alumnoSvc.evaluarEliminacion(id));
+      if (!previo.puedeEliminar) {
+        await this.confirmSvc.open({
+          title: 'No se puede eliminar el alumno',
+          message:
+            previo.message ||
+            'Este alumno tiene movimientos de pago, liquidaciones, certificados o matrículas. No se puede eliminar permanentemente.',
+          variant: 'warn',
+          icon: 'warning',
+          hideCancel: true,
+          confirmLabel: 'Entendido',
+        });
+        return;
+      }
       const resultado = await this.eliminacionOps.ejecutarEliminacionOSolicitar({
         modulo: 'alumnos',
         idEntidad: id,

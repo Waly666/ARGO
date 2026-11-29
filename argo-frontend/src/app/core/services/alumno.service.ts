@@ -405,6 +405,18 @@ export class AlumnoService {
     return this.http.put<AlumnoDto>(`${this.base}/${id}`, this.toForm(data, files));
   }
 
+  evaluarEliminacion(id: string): Observable<{
+    puedeEliminar: boolean;
+    message?: string;
+    code?: string;
+  }> {
+    return this.http.get<{
+      puedeEliminar: boolean;
+      message?: string;
+      code?: string;
+    }>(`${this.base}/${id}/puede-eliminar`);
+  }
+
   eliminar(id: string): Observable<{ ok: boolean }> {
     return this.http.delete<{ ok: boolean }>(`${this.base}/${id}`);
   }
