@@ -239,6 +239,50 @@ async function eliminarLiquidacion(idEntidad) {
   if (num(it.abonado) > 0) {
     return fail(400, 'No se puede eliminar un ítem con pagos registrados');
   }
+
+  const { esLiquidacionMatriculaVirtual } = require('./pagoVirtual');
+  const esVirtual = await esLiquidacionMatriculaVirtual(it);
+  if (esVirtual) {
+    const { limpiarParticipacionVirtualSinAbono } = require('./aulaVirtualAccesoPlazo');
+    let idProg = it.idProg ? String(it.idProg).trim() : '';
+    let mat = null;
+    if (it.idMat) {
+      mat = await Matricula.findById(it.idMat).lean();
+      if (!idProg && mat?.idProg) idProg = String(mat.idProg).trim();
+    }
+    if (!idProg) {
+      return fail(400, 'No se puede eliminar: liquidación virtual sin programa asociado.');
+    }
+
+    const r = await limpiarParticipacionVirtualSinAbono({
+      numDoc: it.numDoc,
+      idPrograma: idProg,
+      matricula: mat,
+      enviarCorreo: false,
+      omitirCorreoPlazo: true,
+      motivo: 'Liquidación aula virtual eliminada desde servicios del alumno',
+    });
+    if (!r.ok) {
+      if (r.motivo === 'con_abono') {
+        return fail(
+          409,
+          'No se puede eliminar: hay abonos registrados en la liquidación de este curso virtual.',
+        );
+      }
+      if (r.motivo === 'certificado_vigente') {
+        return fail(
+          409,
+          'No se puede eliminar: el alumno tiene un certificado vigente para este curso virtual.',
+        );
+      }
+      return fail(409, 'No se pudo eliminar la inscripción de aula virtual.');
+    }
+    return ok({
+      message:
+        'Servicio de aula virtual eliminado: liquidación, matrícula, progreso del curso y avisos del portal.',
+    });
+  }
+
   await it.deleteOne();
   return ok({ message: 'Ítem de liquidación eliminado' });
 }

@@ -1374,13 +1374,16 @@ export class ServiciosComponent implements OnInit {
     }
     const descr = item.descripcion || 'este ítem';
     const resumen = `Ítem de liquidación «${descr}»`;
+    const virtual = this.esVirtual(item);
     try {
       const resultado = await this.eliminacionOps.ejecutarEliminacionOSolicitar({
         modulo: 'liquidaciones',
         idEntidad: item._id,
         resumen,
-        tituloConfirm: '¿Eliminar este ítem?',
-        mensajeConfirm: `Se eliminará «${descr}» de la liquidación. Esta acción no se puede deshacer.`,
+        tituloConfirm: virtual ? '¿Eliminar curso virtual?' : '¿Eliminar este ítem?',
+        mensajeConfirm: virtual
+          ? `Se eliminará el servicio «${descr}» y también la matrícula virtual, el avance del curso en el portal y los avisos asociados. Esta acción no se puede deshacer.`
+          : `Se eliminará «${descr}» de la liquidación. Esta acción no se puede deshacer.`,
         ejecutar: () => this.liqSvc.eliminar(item._id),
       });
       if (resultado === 'eliminado') {
