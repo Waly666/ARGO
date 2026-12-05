@@ -266,9 +266,18 @@
               [disabled]="saving()"
               (change)="onApk($event)" />
             @if (cfg.apkRuta) {
-              <button type="button" class="av-btn av-btn--ghost" [disabled]="saving()" (click)="quitarApk()">
-                Quitar APK
-              </button>
+              <div class="av-apk-actions">
+                <button
+                  type="button"
+                  class="av-btn av-btn--secondary"
+                  [disabled]="saving() || apkDescargando()"
+                  (click)="descargarApk()">
+                  {{ apkDescargando() ? 'Descargando…' : 'Descargar APK' }}
+                </button>
+                <button type="button" class="av-btn av-btn--ghost" [disabled]="saving() || apkDescargando()" (click)="quitarApk()">
+                  Quitar APK
+                </button>
+              </div>
             }
           </section>
 

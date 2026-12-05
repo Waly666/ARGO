@@ -14,6 +14,7 @@ import {
   SesionMeet,
   VirtualConfig,
 } from '../../core/services/aula-virtual-admin.service';
+import { descargarBlob, mensajeErrorBlob } from '../../core/utils/descargar-blob';
 import { environment } from '../../../environments/environment';
 import { AulaVirtualProgresoAlumnosComponent } from './aula-virtual-progreso-alumnos.component';
 import {
@@ -48,6 +49,7 @@ export class AulaVirtualCursoDetalleComponent implements OnInit {
   error = signal<string | null>(null);
   saving = signal(false);
   apkUploadPct = signal<number | null>(null);
+  apkDescargando = signal(false);
   msg = signal<string | null>(null);
   err = signal(false);
 
@@ -255,6 +257,33 @@ export class AulaVirtualCursoDetalleComponent implements OnInit {
             ' En producción, archivos mayores a ~100 MB deben subirse desde la VPS (deploy/upload-curso-apk-vps.sh) o con Cloudflare en modo solo DNS.';
         }
         this.toast(msg, true);
+      },
+    });
+  }
+
+  async descargarApk() {
+    const sel = this.curso();
+    const cfg = this.config();
+    if (!sel || !cfg?.apkRuta || this.apkDescargando() || this.saving()) return;
+    const nombre =
+      cfg.apkNombre?.trim() ||
+      `${(sel.nombreProg || 'curso').replace(/[^\w.\-]+/g, '_')}.apk`;
+    this.apkDescargando.set(true);
+    this.svc.descargarApkCurso(sel.idPrograma).subscribe({
+      next: async (blob) => {
+        try {
+          await descargarBlob(blob, nombre, { labelBoton: 'Guardar APK en el equipo' });
+          this.toast('Descarga del APK iniciada.');
+        } catch (e: unknown) {
+          const msg = e instanceof Error ? e.message : 'No se pudo guardar el APK.';
+          this.toast(msg, true);
+        } finally {
+          this.apkDescargando.set(false);
+        }
+      },
+      error: async (e: HttpErrorResponse) => {
+        this.apkDescargando.set(false);
+        this.toast(await mensajeErrorBlob(e, 'No se pudo descargar el APK.'), true);
       },
     });
   }

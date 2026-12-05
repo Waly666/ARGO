@@ -373,6 +373,10 @@ export class AulaVirtualAdminService {
     return this.http.delete<{ message: string; config: VirtualConfig }>(`${this.base}/cursos/${id}/apk`);
   }
 
+  descargarApkCurso(id: string | number): Observable<Blob> {
+    return this.http.get(`${this.base}/cursos/${id}/apk`, { responseType: 'blob' });
+  }
+
   subirPortada(id: string | number, file: File): Observable<{ urlPortadaVirtual: string; message: string }> {
     const fd = new FormData();
     fd.append('portada', file);

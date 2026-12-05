@@ -214,6 +214,26 @@ exports.quitarApkCurso = async (req, res, next) => {
   }
 };
 
+/** Descarga APK publicada del curso (admin ERP, sin exigir matrícula del portal). */
+exports.descargarApkCurso = async (req, res, next) => {
+  try {
+    const config = await obtenerConfig(req.params.id);
+    if (!config?.apkRuta) {
+      return res.status(404).json({ message: 'Este curso no tiene APK publicada.' });
+    }
+    const abs = resolvePath(config.apkRuta);
+    if (!abs || !fs.existsSync(abs)) {
+      return res.status(404).json({ message: 'Archivo APK no encontrado en el servidor.' });
+    }
+    const nombre =
+      String(config.apkNombre || '').trim() || path.basename(abs) || `curso-${req.params.id}.apk`;
+    res.download(abs, nombre);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ message: e.message });
+    next(e);
+  }
+};
+
 exports.subirMaterial = async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ message: 'Seleccione un archivo' });

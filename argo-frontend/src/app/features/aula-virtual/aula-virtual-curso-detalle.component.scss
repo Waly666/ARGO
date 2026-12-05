@@ -7,6 +7,13 @@
   color: #047857;
 }
 
+.av-apk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
 .av-preview-callout {
   display: flex;
   flex-wrap: wrap;

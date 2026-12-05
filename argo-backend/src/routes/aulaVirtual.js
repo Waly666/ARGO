@@ -201,6 +201,7 @@ router.post(
   aulaVirtualApkCurso.single('apk'),
   admin.subirApkCurso,
 );
+router.get('/admin/cursos/:id/apk', requireAuth, ver, admin.descargarApkCurso);
 router.delete('/admin/cursos/:id/apk', requireAuth, gestionar, admin.quitarApkCurso);
 router.post(
   '/admin/cursos/:id/portada',
