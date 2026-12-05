@@ -274,7 +274,11 @@
                   (click)="descargarApk()">
                   {{ apkDescargando() ? 'Descargando…' : 'Descargar APK' }}
                 </button>
-                <button type="button" class="av-btn av-btn--ghost" [disabled]="saving() || apkDescargando()" (click)="quitarApk()">
+                <button
+                  type="button"
+                  class="av-btn av-btn--secondary"
+                  [disabled]="saving() || apkDescargando()"
+                  (click)="quitarApk()">
                   Quitar APK
                 </button>
               </div>
