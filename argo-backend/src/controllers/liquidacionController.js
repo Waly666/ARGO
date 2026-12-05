@@ -328,13 +328,15 @@ exports.crear = async (req, res, next) => {
 
 exports.eliminar = async (req, res, next) => {
   try {
-    const it = await Liquidacion.findById(req.params.id);
-    if (!it) return res.status(404).json({ message: 'Item no encontrado' });
-    if (num(it.abonado) > 0) {
-      return res.status(400).json({ message: 'No se puede eliminar un ítem con pagos registrados' });
+    const { eliminarLiquidacion } = require('../services/eliminacionEntidades');
+    const resultado = await eliminarLiquidacion(req.params.id);
+    if (!resultado.ok) {
+      return res.status(resultado.status || 400).json({
+        message: resultado.message,
+        code: resultado.code,
+      });
     }
-    await it.deleteOne();
-    res.json({ ok: true });
+    res.json({ ok: true, message: resultado.message });
   } catch (e) {
     next(e);
   }

@@ -1375,21 +1375,42 @@ export class ServiciosComponent implements OnInit {
     const descr = item.descripcion || 'este ítem';
     const resumen = `Ítem de liquidación «${descr}»`;
     const virtual = this.esVirtual(item);
+    const programa = !!item.idProg && !virtual;
+    const directo = this.accionPermiso.puedeEliminar('liquidaciones');
     try {
       const resultado = await this.eliminacionOps.ejecutarEliminacionOSolicitar({
         modulo: 'liquidaciones',
         idEntidad: item._id,
         resumen,
-        tituloConfirm: virtual ? '¿Eliminar curso virtual?' : '¿Eliminar este ítem?',
-        mensajeConfirm: virtual
-          ? `Se eliminará el servicio «${descr}» y también la matrícula virtual, el avance del curso en el portal y los avisos asociados. Esta acción no se puede deshacer.`
-          : `Se eliminará «${descr}» de la liquidación. Esta acción no se puede deshacer.`,
+        tituloConfirm: virtual
+          ? directo
+            ? '¿Eliminar curso virtual?'
+            : 'Solicitar eliminación del curso virtual'
+          : programa && directo
+            ? '¿Eliminar matrícula y servicios?'
+            : undefined,
+        mensajeConfirm: directo
+          ? virtual
+            ? `Se eliminará el servicio «${descr}» y también la matrícula virtual, el avance del curso en el portal y los avisos asociados. Esta acción no se puede deshacer.`
+            : programa
+              ? `Se eliminará «${descr}» y la matrícula del programa si no hay pagos, recibos de caja ni certificado vigente (incluye cuotas y servicios adicionales de esa matrícula sin abonar). Esta acción no se puede deshacer.`
+              : `Se eliminará «${descr}» de la liquidación si no tiene recibos de pago vigentes. Esta acción no se puede deshacer.`
+          : virtual
+            ? `No puede eliminar directamente. Se enviará una solicitud a Configuración para autorizar la eliminación del curso virtual «${descr}» (servicio, matrícula, avance en portal y avisos).`
+            : `No puede eliminar directamente. Se enviará una solicitud a Configuración para autorizar la eliminación de: ${resumen}.`,
         ejecutar: () => this.liqSvc.eliminar(item._id),
       });
       if (resultado === 'eliminado') {
         this.recargar(nd, { notificar: true });
+        this.msg.set(
+          virtual
+            ? 'Curso virtual eliminado: servicio, matrícula, progreso y avisos del portal.'
+            : programa
+              ? 'Programa eliminado: liquidación(es) y matrícula sin pagos ni certificado.'
+              : 'Ítem eliminado de la liquidación.',
+        );
       } else if (resultado === 'solicitado') {
-        this.msg.set('Solicitud de eliminación enviada a Configuración.');
+        this.msg.set('Solicitud enviada. El ítem no se borra hasta que Configuración la autorice.');
       }
     } catch (e: unknown) {
       const err = e as { error?: { message?: string } };

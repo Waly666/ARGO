@@ -68,6 +68,40 @@ function matriculaConPago(mat) {
   return !!p && !/^no\s*pago$/i.test(p);
 }
 
+const UMBRAL_ABONO_LIQ = 0.0001;
+
+function esLiquidacionServicioAdicionalConfig(it) {
+  return it?.esServicioAdicionalConfig === true || String(it?.esServicioAdicionalConfig) === 'true';
+}
+
+async function contarIngresosVigentesLiquidaciones(idLiquidaciones) {
+  const ids = [...(idLiquidaciones || [])].map((id) => String(id)).filter(Boolean);
+  if (!ids.length) return 0;
+  const porLiq = await Ingreso.find({
+    $or: [{ idLiquidacion: { $in: ids } }, { 'detalle.idLiquidacion': { $in: ids } }],
+  })
+    .select('_id estado anulado')
+    .lean();
+  let n = 0;
+  for (const i of porLiq) {
+    if (!esComprobanteAnulado(i)) n += 1;
+  }
+  return n;
+}
+
+async function tieneCertificadoVigentePrograma(numDoc, idProg) {
+  const id = idProg ? String(idProg).trim() : '';
+  if (!id) return false;
+  const filtro = filtroNumDocHistorial(numDoc);
+  if (!filtro) return false;
+  const n = await Certificado.countDocuments({
+    ...filtro,
+    idProg: id,
+    estado: { $ne: 'anulado' },
+  });
+  return n > 0;
+}
+
 async function contarIngresosVigentesAlumno(numDoc, idLiquidaciones = []) {
   const vigentes = new Set();
   const q = filtroNumDocHistorial(numDoc);
@@ -233,6 +267,97 @@ async function eliminarServicio(idEntidad) {
   return ok({ message: `Servicio «${serv.descrServicio}» eliminado` });
 }
 
+async function eliminarLiquidacionItemSuelto(it) {
+  if (await contarIngresosVigentesLiquidaciones([it._id]) > 0) {
+    return fail(409, 'No se puede eliminar: hay recibo(s) de pago vigente(s) asociados a este ítem.');
+  }
+  await it.deleteOne();
+  return ok({ message: 'Ítem de liquidación eliminado' });
+}
+
+/** Matrícula de programa (presencial/jornada): sin abonos, sin recibos vigentes ni certificado. */
+async function eliminarLiquidacionMatriculaProgramaSinPago(it) {
+  let mat = null;
+  const idMatRef = it.idMat || it.idMatricula;
+  if (idMatRef) mat = await Matricula.findById(idMatRef).lean();
+
+  let idProg = it.idProg ? String(it.idProg).trim() : '';
+  if (!idProg && mat?.idProg) idProg = String(mat.idProg).trim();
+
+  if (!mat && idProg) {
+    mat = await Matricula.findOne({
+      ...numDocQuery(it.numDoc),
+      idProg,
+    })
+      .sort({ fechaMat: -1 })
+      .lean();
+  }
+
+  if (!idProg) return eliminarLiquidacionItemSuelto(it);
+
+  if (await tieneCertificadoVigentePrograma(it.numDoc, idProg)) {
+    return fail(
+      409,
+      'No se puede eliminar: el alumno tiene un certificado vigente para este programa.',
+    );
+  }
+
+  const matId = mat?._id || idMatRef || null;
+  const liqFilter = matId
+    ? { $or: [{ idMat: matId }, { idMatricula: matId }] }
+    : { ...numDocQuery(it.numDoc), idProg };
+
+  const liqs = await Liquidacion.find(liqFilter).lean();
+
+  if (liqs.some((l) => num(l.abonado) > UMBRAL_ABONO_LIQ)) {
+    return fail(
+      400,
+      'No se puede eliminar: hay pagos registrados en la liquidación de este programa.',
+    );
+  }
+
+  const ids = liqs.length ? liqs.map((l) => l._id) : [it._id];
+  if (await contarIngresosVigentesLiquidaciones(ids) > 0) {
+    return fail(
+      409,
+      'No se puede eliminar: hay recibo(s) de pago vigente(s) para este programa o servicio.',
+    );
+  }
+
+  if (liqs.length) {
+    for (const l of liqs) {
+      await Liquidacion.deleteOne({ _id: l._id });
+    }
+  } else {
+    await it.deleteOne();
+  }
+
+  if (matId) {
+    await Matricula.deleteOne({ _id: matId });
+  }
+
+  return ok({
+    message:
+      'Servicio de programa eliminado: liquidación(es) y matrícula (sin pagos, recibos ni certificado).',
+  });
+}
+
+async function liquidacionEsCursoVirtual(it) {
+  const { esLiquidacionMatriculaVirtual } = require('./pagoVirtual');
+  if (await esLiquidacionMatriculaVirtual(it)) return true;
+  const idProg = it?.idProg ? String(it.idProg).trim() : '';
+  if (!idProg) return false;
+  try {
+    const { buscarPrograma } = require('./programaServicio');
+    const { esSoloVirtual, modalidadesEfectivas } = require('./programaModalidad');
+    const prog = await buscarPrograma(idProg);
+    if (!prog) return false;
+    return esSoloVirtual(modalidadesEfectivas(prog));
+  } catch {
+    return false;
+  }
+}
+
 async function eliminarLiquidacion(idEntidad) {
   const it = await Liquidacion.findById(idEntidad);
   if (!it) return fail(404, 'Item no encontrado');
@@ -240,8 +365,7 @@ async function eliminarLiquidacion(idEntidad) {
     return fail(400, 'No se puede eliminar un ítem con pagos registrados');
   }
 
-  const { esLiquidacionMatriculaVirtual } = require('./pagoVirtual');
-  const esVirtual = await esLiquidacionMatriculaVirtual(it);
+  const esVirtual = await liquidacionEsCursoVirtual(it);
   if (esVirtual) {
     const { limpiarParticipacionVirtualSinAbono } = require('./aulaVirtualAccesoPlazo');
     let idProg = it.idProg ? String(it.idProg).trim() : '';
@@ -249,6 +373,15 @@ async function eliminarLiquidacion(idEntidad) {
     if (it.idMat) {
       mat = await Matricula.findById(it.idMat).lean();
       if (!idProg && mat?.idProg) idProg = String(mat.idProg).trim();
+    }
+    if (!mat && idProg) {
+      mat = await Matricula.findOne({
+        ...numDocQuery(it.numDoc),
+        idProg,
+        tarifa: TARIFA_VIRTUAL,
+      })
+        .sort({ fechaMat: -1 })
+        .lean();
     }
     if (!idProg) {
       return fail(400, 'No se puede eliminar: liquidación virtual sin programa asociado.');
@@ -283,8 +416,12 @@ async function eliminarLiquidacion(idEntidad) {
     });
   }
 
-  await it.deleteOne();
-  return ok({ message: 'Ítem de liquidación eliminado' });
+  const idProg = it.idProg ? String(it.idProg).trim() : '';
+  if (idProg && !esLiquidacionServicioAdicionalConfig(it)) {
+    return eliminarLiquidacionMatriculaProgramaSinPago(it);
+  }
+
+  return eliminarLiquidacionItemSuelto(it);
 }
 
 async function anularCertificado(req, idEntidad, supervisor) {

@@ -83,7 +83,7 @@ export class LiquidacionService {
     return this.http.post<LiquidacionItem>(this.base, { ...dto, numDoc: numDoc ?? dto.numDoc });
   }
 
-  eliminar(id: string): Observable<{ ok: boolean }> {
-    return this.http.delete<{ ok: boolean }>(`${this.base}/${id}`);
+  eliminar(id: string): Observable<{ ok: boolean; message?: string }> {
+    return this.http.delete<{ ok: boolean; message?: string }>(`${this.base}/${id}`);
   }
 }
