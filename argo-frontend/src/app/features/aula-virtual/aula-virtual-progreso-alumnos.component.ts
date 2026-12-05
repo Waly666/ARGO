@@ -220,6 +220,37 @@ export class AulaVirtualProgresoAlumnosComponent implements OnChanges {
     return `CC ${this.fmtDoc(row.numDoc)} · Matriculado ${this.fmtFechaMat(row.fechaMat)}`;
   }
 
+  private numMonto(n: unknown): number {
+    const x = Number(n);
+    return Number.isFinite(x) ? x : 0;
+  }
+
+  etiquetaPago(row: ProgresoAlumnoVirtualItem): string {
+    if (row.pago?.pagado) return 'Pagado';
+    const abonado = this.numMonto(row.pago?.abonado);
+    if (abonado > 0.0001) return 'Pago parcial';
+    return 'Sin pagar';
+  }
+
+  clasePago(row: ProgresoAlumnoVirtualItem): string {
+    if (row.pago?.pagado) return 'av-pill--green';
+    if (this.numMonto(row.pago?.abonado) > 0.0001) return 'av-pill--cyan';
+    return 'av-pill--amber';
+  }
+
+  textoVencimientoAcceso(row: ProgresoAlumnoVirtualItem): string | null {
+    if (row.pago?.pagado) return null;
+    const plazo = row.accesoPlazo;
+    if (!plazo?.aplica || !plazo.fechaVencimiento) return null;
+    const fecha = this.fmtFechaMat(plazo.fechaVencimiento);
+    if (plazo.vencido) return `Acceso vencido (${fecha})`;
+    return `Acceso hasta ${fecha}`;
+  }
+
+  claseVencimiento(row: ProgresoAlumnoVirtualItem): string {
+    return row.accesoPlazo?.vencido ? 'av-pill--rose' : 'av-pill--orange';
+  }
+
   private reglasItem(row?: ProgresoAlumnoVirtualItem | null): ReglasCurso {
     if (row?.reglas) return row.reglas;
     if (this.reglas()) return this.reglas()!;

@@ -17,6 +17,8 @@ const {
   evaluarAprobacion,
   mapIntentosPublicos,
 } = require('./aulaVirtualProgreso');
+const { calcularEstadoPlazoAcceso } = require('./aulaVirtualAccesoPlazo');
+const { estadoPagoVirtual } = require('./aulaVirtualMatricula');
 
 const QUERY_MATRICULA_ACTIVA = { estado: { $regex: /^activo?a?$/i } };
 
@@ -100,6 +102,17 @@ async function construirFilaProgresoAlumno({
     intentosMaxEval: estado.intentosMaxEval,
   };
 
+  const matriculaPlazo = {
+    fechaMat: m.fechaMat,
+    _id: m.idMatricula || m._id,
+  };
+  const pagoVirtual = await estadoPagoVirtual(m.numDoc, idPrograma);
+  const plazo = calcularEstadoPlazoAcceso({
+    cfg: reglasExtra,
+    matricula: matriculaPlazo,
+    pago: pagoVirtual,
+  });
+
   return {
     idMatricula: String(m.idMatricula || m._id),
     idPrograma,
@@ -113,10 +126,21 @@ async function construirFilaProgresoAlumno({
     emailPortal: portal?.email || null,
     fechaMat: m.fechaMat,
     pago: {
-      pagado: (m.saldo ?? 0) <= 0,
-      saldo: m.saldo ?? 0,
+      pagado: !!pagoVirtual.pagado,
+      saldo: num(pagoVirtual.saldo ?? m.saldo ?? 0),
+      valor: num(pagoVirtual.valor ?? m.valorMat ?? 0),
+      abonado: num(pagoVirtual.abonado ?? 0),
       valorMat: m.valorMat ?? 0,
       pagada: m.pagada || '',
+    },
+    accesoPlazo: {
+      aplica: !!plazo.aplica,
+      vencido: !!plazo.vencido,
+      fechaVencimiento: plazo.fechaVencimiento
+        ? new Date(plazo.fechaVencimiento).toISOString()
+        : null,
+      diasRestantes: plazo.diasRestantes ?? null,
+      diasAccesoSinPago: plazo.diasAccesoSinPago ?? 0,
     },
     progreso: {
       pctCompletitud,

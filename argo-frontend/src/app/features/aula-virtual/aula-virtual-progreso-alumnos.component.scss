@@ -317,6 +317,14 @@
   min-width: 0;
 }
 
+.av-alum-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+  align-items: center;
+}
+
 .av-score-card__email {
   display: block;
   font-size: 0.78rem;

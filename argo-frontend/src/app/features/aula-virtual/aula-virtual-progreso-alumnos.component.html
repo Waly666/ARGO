@@ -103,7 +103,17 @@
               </span>
               <div class="av-alum-head-text">
                 <h4>{{ tituloTarjeta(row) }}</h4>
-                <span class="av-pill av-pill--soft">{{ subtituloTarjeta(row) }}</span>
+                @if (modoAlumno) {
+                  <div class="av-alum-meta-pills">
+                    <span class="av-pill av-pill--soft">Matriculado {{ fmtFechaMat(row.fechaMat) }}</span>
+                    <span class="av-pill" [ngClass]="clasePago(row)">{{ etiquetaPago(row) }}</span>
+                    @if (textoVencimientoAcceso(row); as vence) {
+                      <span class="av-pill" [ngClass]="claseVencimiento(row)">{{ vence }}</span>
+                    }
+                  </div>
+                } @else {
+                  <span class="av-pill av-pill--soft">{{ subtituloTarjeta(row) }}</span>
+                }
                 @if (!modoAlumno && (row.emailPortal || row.correo)) {
                   <span class="av-score-card__email">{{ row.emailPortal || row.correo }}</span>
                 }

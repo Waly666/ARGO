@@ -209,8 +209,17 @@ export interface ProgresoAlumnoVirtualItem {
   pago: {
     pagado: boolean;
     saldo: number;
+    valor?: number;
+    abonado?: number;
     valorMat: number;
     pagada: string;
+  };
+  accesoPlazo?: {
+    aplica: boolean;
+    vencido: boolean;
+    fechaVencimiento: string | null;
+    diasRestantes: number | null;
+    diasAccesoSinPago?: number;
   };
   progreso: {
     pctCompletitud: number;
